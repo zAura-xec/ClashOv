@@ -1,0 +1,20 @@
+node_modules/
+.DS_Store
+.build/
+.swiftpm/
+dist/
+DerivedData/
+xcuserdata/
+
+# Local design prototype and personal data
+/index.html
+/check.cjs
+/*.png
+/package*.json
+.env*
+*.pem
+*.key
+profiles.json
+runtime.yaml
+*.dmg
+*.pkg

@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+[ "$3" = "/" ] || exit 1
+label=com.zaura.clashov.network
+base="/Library/PrivilegedHelperTools/$label"
+plist="/Library/LaunchDaemons/$label.plist"
+uid=$(/usr/bin/stat -f %u /dev/console)
+[ "$uid" -gt 0 ] || exit 1
+hash=$(/bin/cat "$base/client.hash")
+[ "${#hash}" = 40 ] || exit 1
+case "$hash" in *[!0-9a-f]*) exit 1 ;; esac
+/usr/sbin/chown root:wheel "$base" "$base/helper" "$base/mihomo" "$base/client.hash"
+/bin/chmod 755 "$base" "$base/helper" "$base/mihomo"
+/bin/chmod 644 "$base/client.hash"
+umask 022
+/bin/cat > "$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>$label</string>
+<key>ProgramArguments</key><array><string>$base/helper</string><string>$uid</string><string>$hash</string></array>
+<key>MachServices</key><dict><key>$label</key><true/></dict>
+<key>RunAtLoad</key><true/>
+<key>ProcessType</key><string>Interactive</string>
+<key>ExitTimeOut</key><integer>10</integer>
+</dict></plist>
+PLIST
+/usr/sbin/chown root:wheel "$plist"
+/bin/chmod 644 "$plist"
+/usr/bin/plutil -lint "$plist"
+/bin/launchctl enable "system/$label"
+/bin/launchctl bootstrap system "$plist"
