@@ -10,9 +10,9 @@ final class Tunnel {
   private var process: Process?
   var active: Bool { process?.isRunning == true }
 
-  func start(port: Int) throws {
+  func start(port: Int, dnsPort: Int) throws {
     guard !active else { return }
-    let config = try Relay.configuration(port: port)
+    let config = try Relay.configuration(port: port, dnsPort: dnsPort)
     let file = state.appendingPathComponent("relay.yaml")
     try Data(config.utf8).write(to: file, options: .atomic)
     let child = Process()
@@ -73,7 +73,9 @@ final class Manager {
     try? proxy.reconcile(restore: true)
     owner = nil
   }
-  func handle(_ id: UUID, _ op: String, _ port: Int, _ bypass: String, _ pac: String) throws {
+  func handle(
+    _ id: UUID, _ op: String, _ port: Int, _ dnsPort: Int, _ bypass: String, _ pac: String
+  ) throws {
     guard owner == nil || owner == id else { throw Failure("另一客户端正在控制服务") }
     guard bypass.utf8.count <= 16384, pac.utf8.count <= 4096 else { throw Failure("代理参数过长") }
     owner = id
@@ -87,7 +89,7 @@ final class Manager {
       }
     case "restore": try proxy.reconcile(restore: true)
     case "guard": try proxy.reconcile(restore: false)
-    case "tunStart": try tunnel.start(port: port)
+    case "tunStart": try tunnel.start(port: port, dnsPort: dnsPort)
     case "tunStop": tunnel.stop()
     default: throw Failure("服务操作无效")
     }
@@ -108,12 +110,12 @@ manager.cleanup()
 final class Session: NSObject, NetworkProtocol {
   let id = UUID()
   func request(
-    _ operation: String, port: Int, bypass: String, pac: String,
+    _ operation: String, port: Int, dnsPort: Int, bypass: String, pac: String,
     reply: @escaping (Int, String) -> Void
   ) {
     queue.async {
       do {
-        try manager.handle(self.id, operation, port, bypass, pac)
+        try manager.handle(self.id, operation, port, dnsPort, bypass, pac)
         reply(manager.flags, "")
       } catch { reply(manager.flags, error.localizedDescription) }
     }

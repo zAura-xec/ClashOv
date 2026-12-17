@@ -199,17 +199,22 @@ struct Nodes: View {
           ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 245), spacing: 12)], spacing: 12) {
               ForEach(matches, id: \.self) { name in
+                let selected = name == group.now
+                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
                 HStack {
                   Button {
                     c.select(group, name)
                   } label: {
                     HStack {
-                      Image(systemName: name == group.now ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(name == group.now ? .blue : .secondary)
-                      Text(name).lineLimit(2)
-                      Spacer()
-                    }.contentShape(Rectangle())
+                      Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? Color.white : Color.secondary)
+                      Text(name).lineLimit(2).fontWeight(selected ? .semibold : .regular)
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                      Spacer(minLength: 0)
+                    }.frame(minHeight: 35).padding(.leading, 15).padding(.vertical, 15)
+                      .contentShape(Rectangle())
                   }.buttonStyle(.plain).disabled(group.type.lowercased() != "selector")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                   Button {
                     c.test([name])
                   } label: {
@@ -218,8 +223,24 @@ struct Nodes: View {
                     } else {
                       Image(systemName: "bolt")
                     }
-                  }.disabled(c.testing).help("延迟测试")
-                }.padding(15).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                  }.buttonStyle(GlassButton(onAccent: selected))
+                    .disabled(c.testing).help("延迟测试")
+                }.padding(.trailing, 15)
+                  .background {
+                    if selected {
+                      shape.fill(
+                        LinearGradient(
+                          colors: [
+                            Color(red: 0.035, green: 0.46, blue: 0.90),
+                            Color(red: 0.09, green: 0.29, blue: 0.87),
+                          ],
+                          startPoint: .topLeading, endPoint: .bottomTrailing)
+                      )
+                      .overlay(shape.strokeBorder(.white.opacity(0.26)))
+                    } else {
+                      shape.fill(.regularMaterial)
+                    }
+                  }
               }
             }
           }.frame(idealHeight: 360).id(group.id)
@@ -367,6 +388,22 @@ struct Preferences: View {
   @Bindable var c: Client
   @State private var port = ""
 
+  private func routingSwitch(_ label: String, _ key: WritableKeyPath<RoutingOptions, Bool>)
+    -> some View
+  {
+    HStack {
+      Text(label)
+      Spacer()
+      Toggle(
+        label,
+        isOn: Binding(
+          get: { c.library.routing[keyPath: key] },
+          set: { c.updateRouting(key, $0) }
+        )
+      ).labelsHidden()
+    }
+  }
+
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
@@ -392,6 +429,19 @@ struct Preferences: View {
             }
             if c.proxyActive { Button("恢复原代理") { c.perform { try await c.proxy(false) } } }
             Text("仅接管启用时的主网络服务。先关闭代理再编辑绕过列表和 PAC。").foregroundStyle(.secondary)
+          }
+          OptionsPanel(title: "域名与分流", icon: "point.3.connected.trianglepath.dotted") {
+            routingSwitch("DNS 劫持", \.hijack).disabled(c.tunActive)
+            routingSwitch("Fake-IP", \.fakeIP).disabled(c.tunActive || !c.library.routing.hijack)
+            Text(
+              c.tunActive
+                ? "关闭 TUN 后可修改 DNS 设置，避免中断现有连接。"
+                : (c.library.routing.hijack
+                  ? "TUN 接管普通 DNS 查询。关闭 Fake-IP 时使用真实 IP（Redir-Host）。" : "开启 DNS 劫持后可使用 Fake-IP。")
+            ).font(.callout).foregroundStyle(.secondary)
+            Divider()
+            routingSwitch("域名嗅探", \.sniff)
+            Text("从 HTTP、TLS 和 QUIC 连接中识别域名，辅助匹配分流规则。").font(.callout).foregroundStyle(.secondary)
           }
           OptionsPanel(title: "网络服务", icon: "network") {
             HStack {
@@ -450,7 +500,7 @@ struct Preferences: View {
           }
         }
       }.padding(2)
-    }.toggleStyle(.switch).disabled(c.busy)
+    }.frame(idealHeight: 520).toggleStyle(.switch).disabled(c.busy)
       .onChange(of: c.library.appearance) { c.save() }
       .onChange(of: c.library.bypass) { c.save() }
       .onChange(of: c.library.pac) { c.save() }
@@ -477,6 +527,7 @@ private struct OptionsPanel<Content: View>: View {
 struct ServiceGuide: View {
   @Bindable var c: Client
   @State private var message = ""
+  @State private var preparing = false
   @State private var waiting = false
   @State private var started = Date()
   @Environment(\.dismiss) private var dismiss
@@ -499,14 +550,22 @@ struct ServiceGuide: View {
         Button(c.serviceReady ? "完成" : "稍后") { dismiss() }.keyboardShortcut(.cancelAction)
         Spacer()
         if !c.serviceReady {
-          Button("打开安装器") {
-            do {
-              try NetworkBridge.openInstaller()
-              waiting = true
-              started = Date()
-              message = ""
-            } catch { message = error.localizedDescription }
-          }.buttonStyle(GlassButton(prominent: true))
+          Button(preparing ? "正在准备…" : "打开安装器") {
+            waiting = false
+            message = ""
+            preparing = true
+          }.buttonStyle(GlassButton(prominent: true)).disabled(preparing)
+            .task(id: preparing) {
+              guard preparing else { return }
+              defer { preparing = false }
+              do {
+                let file = try await NetworkBridge.prepareInstaller()
+                guard !Task.isCancelled, !c.serviceReady else { return }
+                guard NSWorkspace.shared.open(file) else { throw Failure("无法打开 macOS 安装器。") }
+                waiting = true
+                started = Date()
+              } catch { message = error.localizedDescription }
+            }
         }
       }
     }.fixedSize(horizontal: false, vertical: true).padding(26).frame(width: 456)

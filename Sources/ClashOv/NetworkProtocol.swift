@@ -12,14 +12,32 @@ enum NetworkService {
 // No shell commands, filesystem paths or user-supplied YAML cross this boundary.
 @objc(ClashOvNetworkProtocol) protocol NetworkProtocol {
   func request(
-    _ operation: String, port: Int, bypass: String, pac: String,
+    _ operation: String, port: Int, dnsPort: Int, bypass: String, pac: String,
     reply: @escaping (Int, String) -> Void)
 }
 
 enum Relay {
-  static func configuration(port: Int) throws -> String {
+  static func configuration(port: Int, dnsPort: Int = 0) throws -> String {
     guard (1024...65535).contains(port) else { throw Failure("混合端口无效") }
+    guard dnsPort == 0 || ((1024...65535).contains(dnsPort) && dnsPort != port) else {
+      throw Failure("DNS 端口无效")
+    }
+    // Forward DNS to the rule engine. The relay must not keep a separate IP->host
+    // mapping or replace the destination before the main core sees the packet.
+    let dns =
+      dnsPort == 0
+      ? ""
+      : """
+      dns:
+        enable: true
+        ipv6: true
+        use-hosts: false
+        use-system-hosts: false
+        enhanced-mode: normal
+        nameserver: ["tcp://127.0.0.1:\(dnsPort)"]
+      """
     return """
+      \(dns)
       mode: rule
       log-level: info
       allow-lan: false
@@ -29,7 +47,8 @@ enum Relay {
         stack: mixed
         auto-route: true
         auto-detect-interface: false
-        dns-hijack: []
+        dns-mode: \(dnsPort == 0 ? "disabled" : "hijack")
+        dns-hijack: \(dnsPort == 0 ? "[]" : "[any:53, tcp://any:53]")
         mtu: 1500
       proxies:
         - name: LocalCore

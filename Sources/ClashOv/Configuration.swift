@@ -60,7 +60,19 @@ struct Subscription: Codable, Identifiable, Equatable {
   }
 }
 
+struct RoutingOptions: Codable, Equatable {
+  var hijack = true
+  var fakeIP = false
+  var sniff = true
+}
+
 struct Library: Codable {
+  private var routingOptions: RoutingOptions?
+  var routing: RoutingOptions {
+    get { routingOptions ?? RoutingOptions() }
+    set { routingOptions = newValue }
+  }
+
   var items = [Subscription()]
   var active = 0
   var port = 7897
@@ -98,7 +110,26 @@ struct RuntimeConfig {
   let controller: Int
   let secret: String
 
-  func build(_ text: String, interface: String? = nil) throws -> String {
+  // Retain independent subscription resolvers, including split DNS for LAN zones.
+  private static func excludingSystem(_ value: Any) -> Any? {
+    if let values = value as? [Any] {
+      let filtered = values.compactMap(excludingSystem)
+      return filtered.isEmpty ? nil : filtered
+    }
+    if let values = value as? Object {
+      return values.compactMapValues(excludingSystem)
+    }
+    guard let name = value as? String else { return value }
+    if name == "system" || name.hasPrefix("system://") || name == "dhcp://system" { return nil }
+    return name
+  }
+
+  var dnsPort: Int = 0
+
+  func build(
+    _ text: String, interface: String? = nil, routing: RoutingOptions = .init(),
+    mode: String? = nil
+  ) throws -> String {
     guard (1024...65535).contains(port), port != controller else {
       throw Failure("混合端口应在 1024 至 65535 之间，且不能与控制端口相同")
     }
@@ -123,10 +154,43 @@ struct RuntimeConfig {
     {
       config.removeValue(forKey: key)
     }
-    if var dns = config["dns"] as? [String: Any] {
-      dns.removeValue(forKey: "listen")
-      config["dns"] = dns
+    var dns = config["dns"] as? Object ?? [:]
+    dns.removeValue(forKey: "listen")
+    dns["enhanced-mode"] = "redir-host"
+    if interface != nil && routing.hijack {
+      guard (1024...65535).contains(dnsPort), dnsPort != controller, dnsPort != port else {
+        throw Failure("DNS 监听端口不可用")
+      }
+      dns["enable"] = true
+      dns["listen"] = "127.0.0.1:\(dnsPort)"
+      // Resolving through the macOS system resolver here would feed queries back into TUN.
+      for key in [
+        "nameserver", "default-nameserver", "fallback", "proxy-server-nameserver",
+        "direct-nameserver", "nameserver-policy", "proxy-server-nameserver-policy",
+      ] {
+        if let value = dns[key] { dns[key] = Self.excludingSystem(value) }
+      }
+      if routing.fakeIP {
+        dns["enhanced-mode"] = "fake-ip"
+        // Keep synthetic addresses distinct from the relay's 198.18.0.0/30 interface.
+        dns["fake-ip-range"] = "198.19.0.1/16"
+        if dns["fake-ip-filter"] == nil {
+          dns["fake-ip-filter"] = ["+.lan", "+.local", "localhost", "+.home.arpa"]
+        }
+      }
     }
+    config["dns"] = dns
+    config["sniffer"] =
+      [
+        "enable": routing.sniff, "parse-pure-ip": true, "force-dns-mapping": true,
+        "override-destination": false,
+        "sniff": [
+          "HTTP": ["ports": ["80", "8080-8880"]],
+          "TLS": ["ports": ["443", "8443"]],
+          "QUIC": ["ports": ["443", "8443"]],
+        ],
+      ] as Object
+    if let mode { config["mode"] = mode }
     if let interface { config["interface-name"] = interface }
     config["allow-lan"] = false
     config["bind-address"] = "127.0.0.1"

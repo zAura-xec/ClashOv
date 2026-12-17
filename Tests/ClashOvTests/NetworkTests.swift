@@ -39,7 +39,7 @@ final class NetworkTests: XCTestCase {
   }
 
   func testInterfaceIsClientControlled() throws {
-    let cfg = RuntimeConfig(port: 7897, controller: 40123, secret: "test")
+    let cfg = RuntimeConfig(port: 7897, controller: 40123, secret: "test", dnsPort: 40124)
     let raw = "interface-name: utun0\nrules: [\"MATCH,DIRECT\"]"
     let normal = try Yams.load(yaml: cfg.build(raw)) as? Object
     let tunnel = try Yams.load(yaml: cfg.build(raw, interface: "en0")) as? Object

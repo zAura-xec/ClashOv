@@ -16,7 +16,7 @@ private final class FakeService: NSObject, NSXPCListenerDelegate, NetworkProtoco
     return true
   }
   func request(
-    _ operation: String, port: Int, bypass: String, pac: String,
+    _ operation: String, port: Int, dnsPort: Int, bypass: String, pac: String,
     reply: @escaping (Int, String) -> Void
   ) {
     if operation == "stall" {

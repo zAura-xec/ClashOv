@@ -133,7 +133,7 @@ enum Page: String, CaseIterable, Identifiable {
       if tunActive && flags & NetworkService.tunBit == 0 {
         tunActive = false
         boundInterface = nil
-        if let api { Task { _ = try? await api.call("configs", "PATCH", ["interface-name": ""]) } }
+        if let api { try await applyRouting(api, interface: nil, options: library.routing) }
         log("TUN 已停止", "warning")
       }
     } catch {
@@ -167,6 +167,38 @@ enum Page: String, CaseIterable, Identifiable {
     }
   }
 
+  private func applyRouting(_ controller: Controller, interface: String?, options: RoutingOptions)
+    async throws
+  {
+    let yaml = try controller.config.build(
+      active.yaml, interface: interface, routing: options, mode: mode)
+    try await controller.call("configs", "PUT", ["payload": yaml])
+    try Files.write(Data(yaml.utf8), to: runtime)
+  }
+
+  func updateRouting(_ key: WritableKeyPath<RoutingOptions, Bool>, _ value: Bool) {
+    guard !tunActive || key == \.sniff else { return }
+    perform {
+      let old = self.library.routing
+      var next = old
+      next[keyPath: key] = value
+      if !next.hijack { next.fakeIP = false }
+      do {
+        if key == \.sniff, let api = self.api {
+          try await self.applyRouting(api, interface: self.boundInterface, options: next)
+        }
+        self.library.routing = next
+        try self.persist()
+      } catch {
+        self.library.routing = old
+        if key == \.sniff, let api = self.api {
+          try? await self.applyRouting(api, interface: self.boundInterface, options: old)
+        }
+        throw error
+      }
+    }
+  }
+
   func tunnel(_ desired: Bool) async throws {
     guard desired != tunActive else { return }
     guard serviceReady else {
@@ -179,9 +211,11 @@ enum Page: String, CaseIterable, Identifiable {
     if desired {
       let name = try NetworkBridge.defaultInterface()
       // Bind the ordinary user's outbound sockets before installing the tunnel routes.
-      try await api.call("configs", "PATCH", ["interface-name": name])
+      let dnsPort = settings.routing.hijack ? api.config.dnsPort : 0
       do {
-        let flags = try await service.send("tunStart", library: settings)
+        try await applyRouting(api, interface: name, options: settings.routing)
+        if dnsPort != 0 { try await Controller.waitForDNS(dnsPort) }
+        let flags = try await service.send("tunStart", library: settings, dnsPort: dnsPort)
         guard flags & NetworkService.tunBit != 0, process?.isRunning == true else {
           throw Failure("内核或虚拟网卡未就绪")
         }
@@ -189,14 +223,14 @@ enum Page: String, CaseIterable, Identifiable {
         tunActive = true
       } catch {
         _ = try? await bridge.send("tunStop")
-        _ = try? await api.call("configs", "PATCH", ["interface-name": ""])
+        try? await applyRouting(api, interface: nil, options: settings.routing)
         throw error
       }
     } else {
       try await bridge.send("tunStop")
       boundInterface = nil
       tunActive = false
-      try await api.call("configs", "PATCH", ["interface-name": ""])
+      try await applyRouting(api, interface: nil, options: settings.routing)
     }
     log(desired ? "TUN 已开启" : "TUN 已关闭")
   }
@@ -247,9 +281,10 @@ enum Page: String, CaseIterable, Identifiable {
   func start() async throws {
     guard process == nil, !system.enabled else { throw Failure("请先停止内核并恢复原代理") }
     _ = try Controller.freePort(library.port)
-    let cfg = RuntimeConfig(
+    var cfg = RuntimeConfig(
       port: library.port, controller: try Controller.freePort(), secret: UUID().uuidString)
-    let yaml = try cfg.build(active.yaml)
+    cfg.dnsPort = try Controller.dnsPort(excluding: [cfg.port, cfg.controller])
+    let yaml = try cfg.build(active.yaml, routing: library.routing)
     try await Sidecar.validate(binary: binary, directory: Files.root, yaml: yaml)
     try Files.write(Data(yaml.utf8), to: runtime)
     let p = Sidecar.process(binary: binary, directory: Files.root, file: runtime)
@@ -406,7 +441,7 @@ enum Page: String, CaseIterable, Identifiable {
       try api?.config
       ?? RuntimeConfig(
         port: library.port, controller: Controller.freePort(), secret: UUID().uuidString)
-    let text = try config.build(item.yaml, interface: boundInterface)
+    let text = try config.build(item.yaml, interface: boundInterface, routing: library.routing)
     try await Sidecar.validate(binary: binary, directory: Files.root, yaml: text)
     let index = library.items.firstIndex { $0.id == item.id } ?? library.items.count
     let applies = activate || index == library.active
@@ -424,7 +459,9 @@ enum Page: String, CaseIterable, Identifiable {
       try persist()
     } catch {
       library = old
-      if applies, let api, let previous = try? config.build(active.yaml, interface: boundInterface)
+      if applies, let api,
+        let previous = try? config.build(
+          active.yaml, interface: boundInterface, routing: library.routing)
       {
         _ = try? await api.call("configs?force=true", "PUT", ["payload": previous])
         try? Files.write(Data(previous.utf8), to: runtime)

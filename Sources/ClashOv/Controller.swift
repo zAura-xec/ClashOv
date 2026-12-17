@@ -15,7 +15,8 @@ struct Flow: Identifiable {
     let m = data["metadata"] as? Object ?? [:]
     id = data["id"] as? String ?? ""
     host =
-      (m["host"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? m["destinationIP"] as? String
+      (m["sniffHost"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+      ?? (m["host"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? m["destinationIP"] as? String
       ?? "—"
     process = m["process"] as? String ?? ""
     rule = [data["rule"], data["rulePayload"]].compactMap { $0 as? String }.joined(separator: " ")
@@ -44,8 +45,8 @@ struct Controller {
     session = URLSession(configuration: settings)
   }
 
-  static func freePort(_ requested: Int = 0) throws -> Int {
-    let fd = socket(AF_INET, SOCK_STREAM, 0)
+  static func freePort(_ requested: Int = 0, udp: Bool = false) throws -> Int {
+    let fd = socket(AF_INET, udp ? SOCK_DGRAM : SOCK_STREAM, 0)
     guard fd >= 0 else { throw Failure("无法创建本地套接字") }
     defer { Darwin.close(fd) }
     var address = sockaddr_in()
@@ -61,6 +62,35 @@ struct Controller {
     }
     guard ok else { throw Failure(requested == 0 ? "无法分配控制端口" : "端口 \(requested) 已占用，请在设置中选择其他端口") }
     return Int(UInt16(bigEndian: address.sin_port))
+  }
+
+  static func waitForDNS(_ port: Int) async throws {
+    for _ in 0..<30 {
+      let fd = socket(AF_INET, SOCK_STREAM, 0)
+      guard fd >= 0 else { throw Failure("无法检查 DNS 端口") }
+      var address = sockaddr_in()
+      address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+      address.sin_family = sa_family_t(AF_INET)
+      address.sin_addr.s_addr = inet_addr("127.0.0.1")
+      address.sin_port = UInt16(port).bigEndian
+      let connected = withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+          Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+        }
+      }
+      Darwin.close(fd)
+      if connected { return }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    throw Failure("主内核 DNS 未就绪，已取消开启 TUN")
+  }
+
+  static func dnsPort(excluding ports: [Int]) throws -> Int {
+    for _ in 0..<12 {
+      let port = try freePort()
+      if !ports.contains(port), (try? freePort(port, udp: true)) != nil { return port }
+    }
+    throw Failure("无法分配 DNS 端口")
   }
 
   static func encode(_ name: String) -> String {

@@ -65,11 +65,13 @@ final class CoreTests: XCTestCase {
     try Files.write(Data(yaml.utf8), to: file)
     try await Sidecar.validate(binary: binary, directory: root, yaml: yaml)
     let child = Sidecar.process(binary: binary, directory: root, file: file)
+    let exited = DispatchSemaphore(value: 0)
+    child.terminationHandler = { _ in exited.signal() }
     try child.run()
     defer {
       if child.isRunning {
         child.terminate()
-        child.waitUntilExit()
+        XCTAssertEqual(exited.wait(timeout: .now() + 3), .success)
       }
     }
     let c = Controller(config)

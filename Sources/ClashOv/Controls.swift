@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GlassButton: ButtonStyle {
   var prominent = false
+  var onAccent = false
   @Environment(\.isEnabled) private var enabled
   @Environment(\.accessibilityReduceMotion) private var reduce
   @Environment(\.colorScheme) private var scheme
@@ -13,11 +14,13 @@ struct GlassButton: ButtonStyle {
     return configuration.label
       .font(.system(size: 13, weight: .medium))
       .foregroundStyle(
-        prominent ? Color.white : configuration.role == .destructive ? accent : Color.primary
+        (prominent || onAccent) ? Color.white : configuration.role == .destructive ? accent : Color.primary
       )
       .lineLimit(1).padding(.horizontal, 15).frame(minHeight: 35)
       .background {
-        if prominent {
+        if onAccent {
+          shape.fill(.black.opacity(hovering && enabled ? 0.23 : 0.13))
+        } else if prominent {
           shape.fill(
             LinearGradient(
               colors: [.blue.opacity(0.87), Color(red: 0.06, green: 0.37, blue: 0.95)],
@@ -27,7 +30,7 @@ struct GlassButton: ButtonStyle {
         }
         shape.fill(accent.opacity(hovering && enabled ? 0.12 : 0.03))
       }
-      .overlay(shape.strokeBorder(.white.opacity(scheme == .dark ? 0.17 : 0.68)))
+      .overlay(shape.strokeBorder(.white.opacity(onAccent ? 0.4 : (scheme == .dark ? 0.17 : 0.68))))
       .shadow(color: accent.opacity(prominent ? 0.19 : 0.07), radius: 5, y: 3)
       .contentShape(shape).onHover { hovering = $0 }
       .opacity(enabled ? 1 : 0.48)

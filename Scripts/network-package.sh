@@ -1,16 +1,19 @@
 #!/bin/bash
+# Run as the current user, before macOS Installer requests authorization.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-bundle="${1:-dist/ClashOv.app}"
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+resources=$(cd "$(dirname "$0")" && pwd -P)
+bundle=$(cd "$resources/../.." && pwd -P)
 label=com.zaura.clashov.network
-root=$(mktemp -d "$PWD/.build/network.XXXXXXXX")
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Contents/Info.plist")
+codesign --verify --deep --strict "$bundle"
+root=$(mktemp -d "${TMPDIR:-/tmp}/ClashOv.XXXXXXXX")
 trap 'rm -rf "$root"' EXIT
-payload="$root"
-mkdir -p "$payload"
-chmod 755 "$root"
-swiftc -O -target "$(uname -m)-apple-macos14.0" -DNETWORK_SERVICE Sources/ClashOv/{NetworkProtocol,SystemProxy}.swift Helper/main.swift -o "$payload/helper"
-codesign --force --options runtime --sign - "$payload/helper"
-install -m 755 "$bundle/Contents/Helpers/mihomo" "$payload/mihomo"
+payload="$root/payload"
+mkdir -m 755 "$payload"
+for file in helper mihomo; do
+  install -m 755 "$bundle/Contents/Helpers/$file" "$payload/$file"
+done
 codesign -dv --verbose=4 "$bundle" 2>&1 | sed -n 's/^CDHash=//p' > "$payload/client.hash"
 grep -Eq '^[a-f0-9]{40}$' "$payload/client.hash"
-pkgbuild --root "$root" --scripts Helper/Installer --identifier "$label" --version 0.2.5 --ownership recommended --install-location "/Library/PrivilegedHelperTools/$label" "$(dirname "$bundle")/ClashOv-Network.pkg"
+pkgbuild --root "$payload" --scripts "$resources/Installer" --identifier "$label" --version "$version" --ownership recommended --install-location "/Library/PrivilegedHelperTools/$label" "$1"

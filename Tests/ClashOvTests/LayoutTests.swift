@@ -86,7 +86,8 @@ extension LayoutTests {
       (1...3).map { "\(city) · 0\($0)" }
     }
     for (index, node) in nodes.enumerated() { c.delays[node] = 22 + index * 9 }
-    for width in [1200, 960] {
+    for (width, dark) in [(1200, false), (960, false), (1200, true)] {
+      c.delays[nodes[1]] = dark ? nil : 31
       var names = ["AI", "代理", "流媒体", "自动选择", "故障转移", "GLOBAL"]
       if width == 960 { names += ["海外专线与低延迟游戏节点自动分流策略组", "其他"] }
       c.groups = names.enumerated().map { i, name in
@@ -95,7 +96,9 @@ extension LayoutTests {
       let bounds = NSRect(x: 0, y: 0, width: width, height: 760)
       let window = NSWindow(
         contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
-      let view = NSHostingView(rootView: MainView(c: c))
+      window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      let view = NSHostingView(
+        rootView: MainView(c: c).environment(\.colorScheme, dark ? .dark : .light))
       window.contentView = view
       view.frame = bounds
       view.layoutSubtreeIfNeeded()
@@ -106,7 +109,7 @@ extension LayoutTests {
         view.cacheDisplay(in: bounds, to: bitmap)
         try bitmap.representation(using: .png, properties: [:])?.write(
           to: URL(fileURLWithPath: path).appendingPathComponent(
-            width == 960 ? "groups-small.png" : "groups.png"))
+            dark ? "groups-dark.png" : (width == 960 ? "groups-small.png" : "groups.png")))
       }
       window.contentView = nil
     }

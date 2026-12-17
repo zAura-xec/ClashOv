@@ -29,11 +29,27 @@ actor NetworkBridge {
       == hash.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  @MainActor static func openInstaller() throws {
-    let file = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(
-      NetworkService.package)
-    guard FileManager.default.fileExists(atPath: file.path), NSWorkspace.shared.open(file) else {
-      throw Failure("找不到安装包。请将 ClashOv-Network.pkg 与 ClashOv.app 放在同一目录，再点击安装。")
+  static func prepareInstaller() async throws -> URL {
+    guard let script = Bundle.main.url(forResource: "network-package", withExtension: "sh") else {
+      throw Failure("缺少内置网络服务，请重新安装 ClashOv。")
+    }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(
+      at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    let file = folder.appendingPathComponent(NetworkService.package)
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = [script.path, file.path]
+    do {
+      try process.run()
+      process.waitUntilExit()
+      guard process.terminationStatus == 0, FileManager.default.fileExists(atPath: file.path) else {
+        throw Failure("无法生成网络服务安装包，请确认应用完整并检查磁盘空间。")
+      }
+      return file
+    } catch {
+      try? FileManager.default.removeItem(at: folder)
+      throw error
     }
   }
 
@@ -53,7 +69,8 @@ actor NetworkBridge {
   }
 
   @discardableResult
-  func send(_ op: String, library: Library = Library(), timeout: Duration? = nil) async throws
+  func send(_ op: String, library: Library = Library(), dnsPort: Int = 0, timeout: Duration? = nil)
+    async throws
     -> Int
   {
     if link == nil {
@@ -80,7 +97,9 @@ actor NetworkBridge {
         fail(id, "无法创建网络服务连接")
         return
       }
-      proxy.request(op, port: library.port, bypass: library.bypass, pac: library.pac) {
+      proxy.request(
+        op, port: library.port, dnsPort: dnsPort, bypass: library.bypass, pac: library.pac
+      ) {
         [weak self] flags, message in
         Task { await self?.finish(id, flags, message) }
       }
