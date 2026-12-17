@@ -1,58 +1,150 @@
-# ClashOv for macOS
+<p align="center">
+  <img src="./docs/images/icon.png" width="104" height="104" alt="ClashOv 应用图标">
+</p>
 
-SwiftUI、AppKit、Charts 和 SystemConfiguration 实现的原生桌面客户端，面向 macOS 14+。参考 [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev/tree/2966dd5) 的内核管理、订阅更新、代理恢复及菜单栏交互。
+<h1 align="center">ClashOv</h1>
 
-## 本地构建
+<p align="center">
+  基于 Mihomo 的原生 macOS 代理客户端<br>
+  管理订阅、切换节点，查看每条连接命中的规则和实际链路。
+</p>
 
-使用完整 Xcode 和 Swift 5.10 以上工具链。本次验证环境为 Apple Silicon、Swift 6.4.4。Xcode 可直接打开 Package.swift 编辑和运行测试。需要实际使用内置内核和 URL Scheme 时，运行打包后的应用。
+<p align="center">
+  <a href="https://github.com/zAura-xec/ClashOv/releases/download/v0.2.8/ClashOv-0.2.8-arm64.dmg"><strong>下载 v0.2.8 · Apple Silicon</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/zAura-xec/ClashOv/releases/latest">更新说明</a> &nbsp;·&nbsp;
+  <a href="#快速上手">快速上手</a> &nbsp;·&nbsp;
+  <a href="#常见问题">常见问题</a> &nbsp;·&nbsp;
+  <a href="https://github.com/zAura-xec/ClashOv/issues">反馈问题</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/images/overview-dark.jpg">
+    <img src="./docs/images/overview.jpg" width="100%" alt="ClashOv 概览，显示当前节点、实时流量、代理开关和活跃连接">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="./docs/images/overview.jpg">浅色概览</a> ·
+  <a href="./docs/images/overview-dark.jpg">深色概览</a> ·
+  <a href="./docs/images/nodes.jpg">代理节点</a> ·
+  <a href="./docs/images/routing.jpg">域名与分流</a>
+  <br><sub>截图来自本机 SwiftUI 界面，节点、连接和流量均为示例数据。</sub>
+</p>
+
+## 快速上手
+
+**系统要求**　macOS 14 或更高版本。当前 DMG 仅适用于 Apple 芯片（M 系列）Mac。可在苹果菜单的「关于本机」中查看芯片型号。
+
+**开始前**　应用已内置 Mihomo 内核。请自行准备可信的 Mihomo YAML 配置文件或订阅链接。首次启动使用「本地直连」，不附带代理节点。
+
+### 1. 安装应用
+
+打开 [ClashOv-0.2.8-arm64.dmg](https://github.com/zAura-xec/ClashOv/releases/download/v0.2.8/ClashOv-0.2.8-arm64.dmg)，将 **ClashOv** 拖入 **Applications（应用程序）**，然后从「应用程序」启动。
+
+> [!IMPORTANT]
+> v0.2.8 使用本地签名，未经 Apple 公证。请从本仓库下载，并在[发布页](https://github.com/zAura-xec/ClashOv/releases/tag/v0.2.8)核对 SHA-256。升级前请先关闭系统代理和 TUN，按 ⌘Q 退出旧版，再替换应用。已有订阅可以保留。
+
+### 2. 导入并启用配置
+
+在侧栏打开 **订阅管理**，选择一种方式。
+
+| 你已有的内容 | 操作 |
+| --- | --- |
+| 订阅链接 | 点击「导入订阅」，粘贴链接，点击「下载并校验」 |
+| 本地 YAML 文件 | 点击「打开本地 YAML」，选择配置文件 |
+
+导入成功后，点击新配置上的 **使用配置**，确认右上角显示「使用中」。进入 **代理节点**，在顶部选择代理组。手动选择组支持点击节点切换，蓝色卡片表示当前节点。
+
+### 3. 让应用流量进入代理
+
+回到 **概览 → 快捷控制**。初次使用建议选择 **规则**，再根据需要打开一个开关。
+
+| 使用场景 | 建议开启 | 工作方式 |
+| --- | --- | --- |
+| 浏览器及遵循 macOS 代理设置的应用 | 系统代理 | 在当前网络上设置 HTTP、HTTPS 和 SOCKS 代理 |
+| 终端、游戏、UDP 或忽略系统代理的应用 | TUN 模式 | 通过虚拟网卡接管进入隧道的流量 |
+
+首次开启或升级后若提示安装网络服务，点击 **打开安装器**，在 macOS 安装器中完成授权。回到 ClashOv，等待「服务已就绪」，再打开所需开关。网络服务随应用提供，无需另外下载。
+
+### 4. 验证分流
+
+打开一个新网页，在 **连接** 中搜索目标域名，查看「命中规则」和「链路」。如果链路显示 `DIRECT`，说明这条连接走直连。在规则模式下，这是部分网站的预期结果。
+
+**内核显示「运行中」只表示 Mihomo 已启动。** 如果连接列表始终为空，请先检查系统代理或 TUN 是否已开启。
+
+## 日常使用
+
+- **切换模式**　「规则」按配置分流，「全局」使用 GLOBAL 组当前选择的出口，「直连」让流量直接访问目标。模式决定流量进入内核后的去向。
+- **选择节点**　在「代理节点」中搜索、整组测速、按延迟排序或隐藏超时节点。切换节点后，已有长连接可能继续使用旧出口。需要立即切换时，可在「连接」中断开指定连接后重新访问。
+- **更新订阅**　远程订阅默认每 24 小时更新。点击「更新」可立即刷新，在「编辑 YAML」中可调整间隔或改为手动更新。剩余流量和到期日取决于订阅服务返回的信息。
+- **菜单栏控制**　关闭窗口后，仍可从菜单栏查看速率、切换系统代理或 TUN。按 ⌘Q 完全退出。
+
+| 代理节点 | 域名与分流 |
+| --- | --- |
+| [![代理组横栏、选中的蓝色节点卡片和延迟结果](./docs/images/nodes.jpg)](./docs/images/nodes.jpg) | [![设置中的 DNS 劫持、Fake-IP 和域名嗅探开关](./docs/images/routing.jpg)](./docs/images/routing.jpg) |
+
+### DNS 和域名识别
+
+大多数情况下可以保留 **设置 → 域名与分流** 的默认值。调整 DNS 劫持或 Fake-IP 前，请先关闭 TUN。
+
+| 选项 | 默认 | 作用 |
+| --- | --- | --- |
+| DNS 劫持 | 开启 | 将进入 TUN 的普通 DNS 查询交给主内核，供域名规则匹配 |
+| Fake-IP | 关闭 | 默认使用真实 IP（Redir-Host）。开启后使用虚拟地址映射域名，需要先开启 DNS 劫持 |
+| 域名嗅探 | 开启 | 从 HTTP、TLS 和部分 QUIC 握手中补充识别域名 |
+
+## 常见问题
+
+<details>
+<summary><strong>导入成功后，为什么没有可选节点？</strong></summary>
+
+确认新配置标记为「使用中」，且概览显示内核正在运行。应用自带的「本地直连」只提供直连和拒绝选项。若只看到自动选择组，请检查订阅是否包含支持手动切换的代理组。
+
+</details>
+
+<details>
+<summary><strong>为什么浏览器能用代理，终端却不走代理？</strong></summary>
+
+部分命令行工具忽略 macOS 系统代理。可以开启 TUN，或为工具单独指定代理。例如，仅让一次请求使用默认混合端口。
 
 ```sh
-Scripts/core.sh
-swift test
-Scripts/build.sh
-open dist/ClashOv.app
+curl --proxy http://127.0.0.1:7897 -I https://github.com
 ```
 
-构建脚本按本机架构下载 [Mihomo v1.19.35](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35)，校验固定的 gzip SHA-256 后嵌入 Contents/Helpers。签名仅供本地开发，未公证。Mihomo 使用 GPLv3，Yams 使用 MIT，许可证随应用放在 Contents/Resources。对外分发前需要另行处理代码签名、公证和 GPL 对应源码等义务。
+如果修改过端口，请使用「设置 → 内核管理」中显示的值。避免同时开启多个接管默认路由的 VPN。
 
-## 使用
+</details>
 
-- 初始配置只有 DIRECT 和 REJECT，默认直连。打开订阅管理，导入可信的本地 YAML 或远程订阅，点击「使用配置」。支持 clash://install-config?url=... 唤起导入确认框。若系统安装了多个同协议客户端，实际打开哪个由 macOS 决定。
-- 默认在首次打开应用时自动启动内核，可在设置中关闭。关窗再打开不会重复启动。首页启停按钮可手动启停内核。默认混合代理端口为 127.0.0.1:7897。启动与接管系统流量分开操作，菜单栏也能控制。选择规则、全局或直连模式，在代理节点页选择组和节点。测速会通过所选节点请求 www.gstatic.com/generate_204。
-- 系统代理功能通过网络服务，将当前主网络服务切换至本地 HTTP、HTTPS、SOCKS，或使用用户填写的远程 PAC。仅在系统代理开启且启用了守卫时每 10 秒重新应用。更换网络服务后需要关闭再开启。停止内核或正常退出时尝试恢复原值。若应用被强制结束，下次启动时在设置中恢复。
-- 关闭窗口保留菜单栏，按 Command-Q 完全退出。稳定版已内置，可信 Alpha 可执行文件可自行放到配置目录的 mihomo-alpha，停止内核后切换。未实现 Alpha 自动下载。
-- 本地数据位于 ~/Library/Application Support/ClashOv/。profiles.json 保存订阅地址和 YAML，runtime.yaml 是运行时配置，旧版 proxy-backup.plist 是旧版代理恢复快照。这些文件采用用户私有权限，未加密，可能包含凭据，请勿分享。仅导入可信配置，校验会调用 Mihomo 并可能下载规则、节点提供方或地理数据。
-- 当前未提供系统扩展或自动更新。代理恢复使用单元测试覆盖，不在自动化测试中改写真实 macOS 网络设置。内核测试使用临时目录和回环端口，不依赖真实订阅。
+<details>
+<summary><strong>为什么连接只显示 IP，或命中了 MATCH？</strong></summary>
 
-### 订阅校验
+`MATCH` 通常是配置末尾的兜底规则。先检查「规则」中的匹配顺序，再确认 DNS 劫持和域名嗅探已开启。重新建立连接后查看链路。应用自带的加密 DNS、加密的 TLS 握手信息、共享 IP 和旧缓存都可能影响识别。
 
-0.1.1 打包时校验并附带 [MetaCubeX GeoIP 数据库](https://github.com/MetaCubeX/meta-rules-dat/tree/5a44a8bcba68372f696b0a933b928137620bec17)。首次校验时仅补齐缺失的 geoip.metadb，不覆盖已有数据库。其他依赖（例如 GeoSite、远程规则集）仍可能需要联网获取。URLSession 超时、连接失败或中断后通过系统 curl 重试一次，订阅地址通过标准输入传递。校验失败仅展示已知类别及数字位置，避免直接展示内核原始报错中的订阅信息。
+</details>
 
+<details>
+<summary><strong>升级后为什么要重新安装网络服务？</strong></summary>
 
-### 网络服务
+服务会校验客户端签名。新版与已安装的服务不匹配时，请在「设置 → 网络服务」按提示覆盖安装。管理员密码由 macOS 安装器处理，ClashOv 不读取或保存密码。
 
-网络服务已内置。点击「打开安装器」后，应用在后台调用系统 pkgbuild，按当前签名生成临时安装包。第一次点系统代理或 TUN 时，按应用引导打开 macOS 安装器，在本机系统盘安装并授权。安装后回到应用，等待显示服务已就绪，再打开所需开关。服务不存储密码。安装器未使用 Developer ID 证书签名，未公证，仅供本地开发测试。macOS 如要求批准后台项目，请检查系统设置中的登录项与扩展。
+</details>
 
-服务由 launchd 托管，限定安装时的控制台用户和匹配客户端的代码签名哈希。更新本地构建后若哈希改变，需重新安装对应版本的网络服务。服务程序与固定版本的 Mihomo 放在 /Library/PrivilegedHelperTools/com.zaura.clashov.network/，代理恢复快照位于该目录的 state/ 下。启动项为 /Library/LaunchDaemons/com.zaura.clashov.network.plist。服务接收有限的 XPC 请求，退出应用或连接失效时尝试关闭虚拟网卡并恢复代理。
+<details>
+<summary><strong>异常退出后无法联网，怎么恢复？</strong></summary>
 
-TUN 使用独立的固定配置中继，将流量通过本机 SOCKS5 送往当前用户的内核。用户订阅、规则、节点和控制器仍由非特权进程持有。开启时将主内核出站绑定到当前物理网络接口，出口变化时尝试关闭 TUN。中继连接的进程名可能为 Mihomo，无法可靠还原发起应用。不要和其他接管默认路由的 VPN 同时使用。
+重新打开 ClashOv，关闭 TUN，在「设置 → 系统代理」点击「恢复原代理」。如果更换了 Wi-Fi 或有线网络，请检查原网络的代理设置。卸载前也请先恢复代理，详见[网络服务与卸载](./docs/maintenance.md#卸载)。
 
-### 域名与分流
+</details>
 
-设置页提供 DNS 劫持、Fake-IP 和域名嗅探三个开关。旧配置默认开启 DNS 劫持和域名嗅探，关闭 Fake-IP。参考 [Clash Verge Rev 的 TUN 配置合并](https://github.com/clash-verge-rev/clash-verge-rev/blob/2966dd5537c283e9bf6e22e891213b90ecf43326/crates/clash-verge-config-render/src/tun.rs)，ClashOv 在运行时覆盖受管字段，保留订阅原文。
+## 反馈与开发
 
-- 开启 TUN 时，中继接管进入隧道的 TCP 和 UDP 53 查询，通过本机随机端口转交主内核。主内核负责 Redir-Host 映射或 Fake-IP 分配，并使用同一份映射匹配 SOCKS5 流量。优先沿用订阅的上游 DNS，滤除会导致解析循环的 system 项。未提供上游时使用 Mihomo 默认值。
-- 先关闭 TUN 再调整 DNS 选项。Fake-IP 依赖 DNS 劫持。关闭 TUN 后主内核释放本地 DNS 监听。域名嗅探可独立热重载，从 HTTP Host、TLS SNI 和支持的 QUIC 握手提取规则匹配域名，保留原始目标地址。
-- 应用自带的加密 DNS、ECH、缓存、共享 IP 或未进入 TUN 的局域网 DNS 都可能影响识别。调整后请用新连接核对规则及链路。
+提交 [Issue](https://github.com/zAura-xec/ClashOv/issues/new) 时，请附上 macOS 版本、芯片型号、ClashOv 版本、所用模式和复现步骤。**请勿上传完整订阅链接、配置文件、密钥或未经脱敏的日志。**
 
-卸载前先关闭两种代理并退出应用。通过管理员终端执行以下命令停用并移除启动项。保留服务目录用于故障排查，确认代理已恢复后可在 Finder 移至废纸篓。
+- [从源码构建、运行测试与打包 DMG](./docs/maintenance.md#从源码构建)
+- [配置文件位置与网络服务原理](./docs/maintenance.md#配置与隐私)
+- [历史版本与更新说明](https://github.com/zAura-xec/ClashOv/releases)
 
-```sh
-sudo launchctl bootout system/com.zaura.clashov.network
-sudo unlink /Library/LaunchDaemons/com.zaura.clashov.network.plist
-sudo pkgutil --forget com.zaura.clashov.network
-```
+## 致谢
 
-## 打包 DMG
-
-执行 `Scripts/dmg.sh`，在 dist 中生成当前架构的只读安装镜像和 SHA-256 校验文件。打开镜像后将 ClashOv.app 直接拖至 Applications。首次启动默认使用本地直连配置。网络服务按需安装。
+ClashOv 使用 SwiftUI 和 AppKit 构建，参考了 [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev) 的配置管理与 TUN 设计。感谢 [Mihomo](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) 提供代理内核、[Yams](https://github.com/jpsim/Yams) 提供 YAML 解析能力，以及 [MetaCubeX](https://github.com/MetaCubeX/meta-rules-dat) 维护 GeoIP 数据。
