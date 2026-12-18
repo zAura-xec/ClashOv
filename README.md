@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zAura-xec/ClashOv/releases/download/v0.2.8/ClashOv-0.2.8-arm64.dmg"><strong>下载 v0.2.8 · Apple Silicon</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/zAura-xec/ClashOv/releases/download/v0.2.9/ClashOv-0.2.9-arm64.dmg"><strong>下载 v0.2.9 · Apple Silicon</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/zAura-xec/ClashOv/releases/latest">更新说明</a> &nbsp;·&nbsp;
   <a href="#快速上手">快速上手</a> &nbsp;·&nbsp;
   <a href="#常见问题">常见问题</a> &nbsp;·&nbsp;
@@ -40,10 +40,10 @@
 
 ### 1. 安装应用
 
-打开 [ClashOv-0.2.8-arm64.dmg](https://github.com/zAura-xec/ClashOv/releases/download/v0.2.8/ClashOv-0.2.8-arm64.dmg)，将 **ClashOv** 拖入 **Applications（应用程序）**，然后从「应用程序」启动。
+打开 [ClashOv-0.2.9-arm64.dmg](https://github.com/zAura-xec/ClashOv/releases/download/v0.2.9/ClashOv-0.2.9-arm64.dmg)，将 **ClashOv** 拖入 **Applications（应用程序）**，然后从「应用程序」启动。
 
 > [!IMPORTANT]
-> v0.2.8 使用本地签名，未经 Apple 公证。请从本仓库下载，并在[发布页](https://github.com/zAura-xec/ClashOv/releases/tag/v0.2.8)核对 SHA-256。升级前请先关闭系统代理和 TUN，按 ⌘Q 退出旧版，再替换应用。已有订阅可以保留。
+> v0.2.9 使用本地签名，未经 Apple 公证。请从本仓库下载，并在[发布页](https://github.com/zAura-xec/ClashOv/releases/tag/v0.2.9)核对 SHA-256。升级前请先关闭系统代理和 TUN，按 ⌘Q 退出旧版，再替换应用。已有订阅可以保留。
 
 ### 2. 导入并启用配置
 
@@ -78,7 +78,7 @@
 - **切换模式**　「规则」按配置分流，「全局」使用 GLOBAL 组当前选择的出口，「直连」让流量直接访问目标。模式决定流量进入内核后的去向。
 - **选择节点**　在「代理节点」中搜索、整组测速、按延迟排序或隐藏超时节点。切换节点后，已有长连接可能继续使用旧出口。需要立即切换时，可在「连接」中断开指定连接后重新访问。
 - **更新订阅**　远程订阅默认每 24 小时更新。点击「更新」可立即刷新，在「编辑 YAML」中可调整间隔或改为手动更新。剩余流量和到期日取决于订阅服务返回的信息。
-- **菜单栏控制**　关闭窗口后，仍可从菜单栏查看速率、切换系统代理或 TUN。按 ⌘Q 完全退出。
+- **菜单栏控制**　关闭窗口后，仍可从菜单栏查看速率、切换系统代理或 TUN。点击 Dock 图标或在应用内按 ⌘0 可重新打开主窗口。按 ⌘Q 完全退出。
 
 | 代理节点 | 域名与分流 |
 | --- | --- |

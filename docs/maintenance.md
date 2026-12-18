@@ -26,6 +26,13 @@ open dist/ClashOv.app
 
 构建脚本会校验 [Mihomo v1.19.35](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35) 和 [GeoIP 数据库](https://github.com/MetaCubeX/meta-rules-dat/tree/5a44a8bcba68372f696b0a933b928137620bec17)。应用内的 `Contents/Resources/` 包含 Mihomo（GPLv3）及 Yams（MIT）的许可文本。本地构建采用临时签名，未经 Apple 公证。
 
+## 从命令行发布
+
+1. 在 `Scripts/Info.plist` 中更新版本号和构建号，运行 `swift test`。
+2. 新增与版本号一致的发布说明，如 `releases/v0.2.9.md`，一起提交并推送至 `main`。
+3. [GitHub Actions](../.github/workflows/release.yml) 会在 Apple Silicon 上重新构建并校验 DMG，创建版本标签和公开 Release，上传 DMG 与 SHA-256 文件。请用发布页的校验值核对下载文件，独立构建的镜像可能有不同的哈希。
+4. 发布成功后更新 README 中的下载链接。单独修改 README 或应用源码不会触发发布。
+
 ## 配置与隐私
 
 在 **设置 → 内核管理 → 打开配置目录** 中可访问 `~/Library/Application Support/ClashOv/`。
