@@ -3,6 +3,26 @@ import Charts
 import SwiftUI
 
 @MainActor final class Delegate: NSObject, NSApplicationDelegate {
+  weak var mainWindow: NSWindow?
+  var openMain: (() -> Void)?
+
+  func showMainWindow() {
+    NSApp.unhide(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    if let mainWindow, mainWindow.isVisible || mainWindow.isMiniaturized {
+      if mainWindow.isMiniaturized { mainWindow.deminiaturize(nil) }
+      mainWindow.makeKeyAndOrderFront(nil)
+    } else {
+      openMain?()
+    }
+  }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    guard mainWindow != nil || openMain != nil else { return true }
+    showMainWindow()
+    return false
+  }
+
   var client: Client? {
     didSet {
       guard maintenance == nil else { return }
@@ -21,6 +41,7 @@ import SwiftUI
     guard let client else { return .terminateNow }
     if client.busy {
       client.problem = "操作进行中，完成后再退出"
+      showMainWindow()
       return .terminateCancel
     }
     client.busy = true
@@ -32,11 +53,35 @@ import SwiftUI
         client.busy = false
         client.report(error)
         sender.reply(toApplicationShouldTerminate: false)
+        showMainWindow()
       }
     }
     return .terminateLater
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+// Track only the SwiftUI main scene. Menu bar and panel windows may also be visible.
+private struct MainWindowAnchor: NSViewRepresentable {
+  let delegate: Delegate
+  @Environment(\.openWindow) private var openWindow
+
+  final class Anchor: NSView {
+    weak var owner: Delegate?
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if let window { owner?.mainWindow = window }
+    }
+  }
+
+  func makeNSView(context: Context) -> Anchor {
+    let anchor = Anchor()
+    anchor.owner = delegate
+    delegate.openMain = { [openWindow] in openWindow(id: "main") }
+    return anchor
+  }
+
+  func updateNSView(_ nsView: Anchor, context: Context) {}
 }
 
 @main struct ClashOvApp: App {
@@ -45,6 +90,7 @@ import SwiftUI
   var body: some Scene {
     Window("ClashOv", id: "main") {
       MainView(c: client)
+        .background(MainWindowAnchor(delegate: delegate))
         .frame(minWidth: 960, minHeight: 680)
         .preferredColorScheme(
           client.library.appearance == "暗色"
@@ -59,13 +105,16 @@ import SwiftUI
             client.importAddress = try Subscription.address(url.absoluteString).absoluteString
             client.importing = true
             client.page = .profiles
-            NSApp.activate(ignoringOtherApps: true)
+            delegate.showMainWindow()
           } catch { client.report(error) }
         }
     }
     .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1140, height: 770)
     .commands {
+      CommandGroup(after: .newItem) {
+        Button("显示主窗口") { delegate.showMainWindow() }.keyboardShortcut("0")
+      }
       CommandMenu("代理") {
         Button(client.running ? "停止内核" : "启动内核") {
           client.perform {
@@ -73,6 +122,7 @@ import SwiftUI
           }
         }.keyboardShortcut("k", modifiers: [.command, .shift])
         Button("导入订阅") {
+          delegate.showMainWindow()
           client.page = .profiles
           client.importing = true
         }.keyboardShortcut("i")
@@ -82,19 +132,16 @@ import SwiftUI
       "ClashOv",
       systemImage: client.running ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle"
     ) {
-      StatusMenu(c: client)
+      StatusMenu(c: client, delegate: delegate)
     }
   }
 }
 
 struct StatusMenu: View {
   @Bindable var c: Client
-  @Environment(\.openWindow) var open
+  let delegate: Delegate
   var body: some View {
-    Button("打开 ClashOv") {
-      open(id: "main")
-      NSApp.activate(ignoringOtherApps: true)
-    }
+    Button("打开 ClashOv") { delegate.showMainWindow() }
     Divider()
     Text(c.running ? "↓ \(bytes(c.down.last ?? 0))/s   ↑ \(bytes(c.up.last ?? 0))/s" : "内核已停止")
     Button(c.running ? "停止内核" : "启动内核") {
@@ -102,15 +149,13 @@ struct StatusMenu: View {
     }.disabled(c.busy)
     Button(c.proxyActive ? "恢复原代理" : "开启系统代理") {
       if !c.serviceReady {
-        open(id: "main")
-        NSApp.activate(ignoringOtherApps: true)
+        delegate.showMainWindow()
       }
       c.perform { try await c.proxy(!c.proxyActive) }
     }.disabled(c.busy || (!c.running && !c.proxyActive && c.serviceReady))
     Button(c.tunActive ? "关闭 TUN" : "开启 TUN") {
       if !c.serviceReady {
-        open(id: "main")
-        NSApp.activate(ignoringOtherApps: true)
+        delegate.showMainWindow()
       }
       c.perform { try await c.tunnel(!c.tunActive) }
     }.disabled(c.busy || !c.running)

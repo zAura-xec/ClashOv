@@ -247,10 +247,11 @@ enum Page: String, CaseIterable, Identifiable {
 
   func stop() async throws {
     try await releaseNetwork()
+    process?.terminationHandler = nil
     clear()
     if let p = process, p.isRunning {
       p.terminate()
-      for _ in 0..<50 {
+      for _ in 0..<70 {
         if !p.isRunning { break }
         try? await Task.sleep(for: .milliseconds(50))
       }
@@ -280,14 +281,14 @@ enum Page: String, CaseIterable, Identifiable {
 
   func start() async throws {
     guard process == nil, !system.enabled else { throw Failure("请先停止内核并恢复原代理") }
-    _ = try Controller.freePort(library.port)
+    try await Controller.waitForMixedPort(library.port)
     var cfg = RuntimeConfig(
       port: library.port, controller: try Controller.freePort(), secret: UUID().uuidString)
     cfg.dnsPort = try Controller.dnsPort(excluding: [cfg.port, cfg.controller])
     let yaml = try cfg.build(active.yaml, routing: library.routing)
     try await Sidecar.validate(binary: binary, directory: Files.root, yaml: yaml)
     try Files.write(Data(yaml.utf8), to: runtime)
-    let p = Sidecar.process(binary: binary, directory: Files.root, file: runtime)
+    let p = Sidecar.managedProcess(binary: binary, directory: Files.root, file: runtime)
     let controller = Controller(cfg)
     p.terminationHandler = { [weak self] child in
       Task { @MainActor in

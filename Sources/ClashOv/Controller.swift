@@ -49,6 +49,14 @@ struct Controller {
     let fd = socket(AF_INET, udp ? SOCK_DGRAM : SOCK_STREAM, 0)
     guard fd >= 0 else { throw Failure("无法创建本地套接字") }
     defer { Darwin.close(fd) }
+    // Match Go's TCP listener. Closed connections can remain in TIME_WAIT
+    // after a clean exit. Never enable SO_REUSEPORT or relax UDP exclusivity.
+    if requested != 0 && !udp {
+      var yes: Int32 = 1
+      guard setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+        throw Failure("无法检查本地端口")
+      }
+    }
     var address = sockaddr_in()
     address.sin_port = UInt16(clamping: requested).bigEndian
     address.sin_family = sa_family_t(AF_INET)
@@ -62,6 +70,21 @@ struct Controller {
     }
     guard ok else { throw Failure(requested == 0 ? "无法分配控制端口" : "端口 \(requested) 已占用，请在设置中选择其他端口") }
     return Int(UInt16(bigEndian: address.sin_port))
+  }
+
+  static func waitForMixedPort(_ port: Int) async throws {
+    guard (1024...65535).contains(port) else { throw Failure("端口范围为 1024–65535") }
+    // A previous instance may still be releasing its listeners.
+    for attempt in 0...25 {
+      do {
+        _ = try freePort(port)
+        _ = try freePort(port, udp: true)
+        return
+      } catch {
+        if attempt == 25 { throw error }
+        try await Task.sleep(for: .milliseconds(100))
+      }
+    }
   }
 
   static func waitForDNS(_ port: Int) async throws {
@@ -152,6 +175,16 @@ enum Sidecar {
     p.standardError = FileHandle.nullDevice
     return p
   }
+  static func managedProcess(binary: URL, directory: URL, file: URL) -> Process {
+    let child = process(binary: binary, directory: directory, file: file)
+    let host = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/CoreHost")
+    if Bundle.main.bundleURL.pathExtension == "app" {
+      child.executableURL = host
+      child.arguments = [String(getpid()), binary.path] + (child.arguments ?? [])
+    }
+    return child
+  }
+
   static func prepareDatabase(
     directory: URL, source: URL? = Bundle.main.url(forResource: "geoip", withExtension: "metadb")
   ) throws {
