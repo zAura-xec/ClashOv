@@ -1,0 +1,45 @@
+name: Publish macOS release
+on:
+  push:
+    branches: [main]
+    paths: ['releases/v*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: clashov-release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check version and release notes
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Scripts/Info.plist)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s "releases/v$version.md"
+          test "$(uname -m)" = arm64
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build and verify disk image
+        run: Scripts/dmg.sh
+      - name: Publish DMG and SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          file="ClashOv-$VERSION-arm64.dmg"
+          shasum -a 256 "$file" > "$file.sha256"
+          cp "../releases/v$VERSION.md" notes.md
+          printf '\n## SHA-256\n\n```\n' >> notes.md
+          cat "$file.sha256" >> notes.md
+          printf '```\n' >> notes.md
+          gh release create "v$VERSION" "$file" "$file.sha256" \
+            --target "$GITHUB_SHA" --title "ClashOv v$VERSION" --notes-file notes.md
