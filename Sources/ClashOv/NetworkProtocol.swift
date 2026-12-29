@@ -36,6 +36,8 @@ enum Relay {
         enhanced-mode: normal
         nameserver: ["tcp://127.0.0.1:\(dnsPort)"]
       """
+    // Mihomo forwards ICMP directly in the relay. Without an outbound interface,
+    // the system default route sends those packets straight back into utun.
     return """
       \(dns)
       mode: rule
@@ -46,7 +48,8 @@ enum Relay {
         enable: true
         stack: mixed
         auto-route: true
-        auto-detect-interface: false
+        auto-detect-interface: true
+        disable-icmp-forwarding: false
         dns-mode: \(dnsPort == 0 ? "disabled" : "hijack")
         dns-hijack: \(dnsPort == 0 ? "[]" : "[any:53, tcp://any:53]")
         mtu: 1500

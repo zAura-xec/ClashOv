@@ -42,6 +42,8 @@ final class RoutingTests: XCTestCase {
       let relay = try Relay.configuration(port: cfg.port, dnsPort: options.hijack ? cfg.dnsPort : 0)
       let config = try XCTUnwrap(try Yams.load(yaml: relay) as? Object)
       let tun = try XCTUnwrap(config["tun"] as? Object)
+      XCTAssertEqual(tun["auto-detect-interface"] as? Bool, true)
+      XCTAssertEqual(tun["disable-icmp-forwarding"] as? Bool, false)
       XCTAssertEqual(tun["dns-mode"] as? String, options.hijack ? "hijack" : "disabled")
       XCTAssertEqual(
         tun["dns-hijack"] as? [String], options.hijack ? ["any:53", "tcp://any:53"] : [])
