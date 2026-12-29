@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zAura-xec/ClashOv/releases/download/v0.2.9/ClashOv-0.2.9-arm64.dmg"><strong>下载 v0.2.9 · Apple Silicon</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/zAura-xec/ClashOv/releases/download/v0.2.10/ClashOv-0.2.10-arm64.dmg"><strong>下载 v0.2.10 · Apple Silicon</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/zAura-xec/ClashOv/releases/latest">更新说明</a> &nbsp;·&nbsp;
   <a href="#快速上手">快速上手</a> &nbsp;·&nbsp;
   <a href="#常见问题">常见问题</a> &nbsp;·&nbsp;
@@ -40,10 +40,10 @@
 
 ### 1. 安装应用
 
-打开 [ClashOv-0.2.9-arm64.dmg](https://github.com/zAura-xec/ClashOv/releases/download/v0.2.9/ClashOv-0.2.9-arm64.dmg)，将 **ClashOv** 拖入 **Applications（应用程序）**，然后从「应用程序」启动。
+打开 [ClashOv-0.2.10-arm64.dmg](https://github.com/zAura-xec/ClashOv/releases/download/v0.2.10/ClashOv-0.2.10-arm64.dmg)，将 **ClashOv** 拖入 **Applications（应用程序）**，然后从「应用程序」启动。
 
 > [!IMPORTANT]
-> v0.2.9 使用本地签名，未经 Apple 公证。请从本仓库下载，并在[发布页](https://github.com/zAura-xec/ClashOv/releases/tag/v0.2.9)核对 SHA-256。升级前请先关闭系统代理和 TUN，按 ⌘Q 退出旧版，再替换应用。已有订阅可以保留。
+> v0.2.10 使用本地签名，未经 Apple 公证。请从本仓库下载，并在[发布页](https://github.com/zAura-xec/ClashOv/releases/tag/v0.2.10)核对 SHA-256。升级前请先关闭系统代理和 TUN，按 ⌘Q 退出旧版，再替换应用。已有订阅可以保留。
 
 ### 2. 导入并启用配置
 
